@@ -1,0 +1,151 @@
+
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>TODAY — Заявки</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#fff8f5;color:#211b19;font-family:Arial,sans-serif}
+header{background:#ef421c;color:white;padding:25px 20px 30px;border-radius:0 0 28px 28px}
+.logo{font-size:35px;font-weight:900;letter-spacing:2px}
+.sub{font-size:14px;margin-top:5px;opacity:.9}
+main{padding:22px 18px;max-width:520px;margin:auto}
+h2{font-size:25px;margin:5px 0 18px}
+h3{margin:0;font-size:19px}
+button{font-family:inherit;cursor:pointer}
+.departments{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.dept{border:0;border-radius:18px;padding:24px 10px;background:#fff;box-shadow:0 3px 14px #0000000c;font-size:18px;font-weight:bold;color:#25201e}
+.dept span{display:block;font-size:32px;margin-bottom:12px}
+.dept:active,.item:active{transform:scale(.98)}
+.back{border:0;background:transparent;font-size:16px;padding:8px 0 18px;color:#e9431e}
+.item{background:white;border-radius:15px;padding:15px;margin-bottom:10px;display:flex;align-items:center;justify-content:space-between;gap:8px;box-shadow:0 2px 9px #0000000a}
+.item-name{font-weight:600;font-size:15px;flex:1}
+.counter{display:flex;align-items:center;gap:10px}
+.counter button{width:34px;height:34px;border:0;border-radius:10px;background:#fff0eb;color:#e9431e;font-size:22px;font-weight:bold}
+.qty{min-width:18px;text-align:center;font-weight:bold}
+textarea{width:100%;border:1px solid #eadbd5;border-radius:13px;padding:13px;font:inherit;resize:vertical;margin-top:12px;min-height:75px}
+.send{width:100%;border:0;border-radius:14px;background:#ef421c;color:white;font-size:16px;font-weight:bold;padding:17px;margin-top:15px}
+.muted{color:#8c817c;font-size:13px}
+.hidden{display:none}
+.summary{background:white;border-radius:15px;padding:15px;margin-top:15px;line-height:1.6;white-space:pre-wrap}
+</style>
+</head>
+<body>
+<header>
+ <div class="logo">TODAY</div>
+ <div class="sub">ЗАЯВКИ КАФЕ</div>
+</header>
+
+<main>
+ <section id="home">
+  <h2>Создать заявку</h2>
+  <p class="muted">Выберите отдел, для которого нужна заявка</p>
+  <div class="departments">
+   <button class="dept" onclick="openDept('Касса')"><span>🧾</span>КАССА</button>
+   <button class="dept" onclick="openDept('Кухня')"><span>🍳</span>КУХНЯ</button>
+  </div>
+ </section>
+
+ <section id="catalog" class="hidden">
+  <button class="back" onclick="goHome()">← Назад</button>
+  <h2 id="deptTitle"></h2>
+  <p class="muted">Укажите необходимое количество</p>
+  <div id="items"></div>
+  <h3 style="margin-top:22px">Комментарий</h3>
+  <textarea id="comment" placeholder="Дополнительная информация (необязательно)"></textarea>
+  <button class="send" onclick="makeRequest()">СФОРМИРОВАТЬ ЗАЯВКУ</button>
+  <div id="result" class="summary hidden"></div>
+ </section>
+</main>
+
+<script>
+const tg=window.Telegram?.WebApp;
+if(tg){tg.ready();tg.expand();}
+
+const products={
+ "Касса":[
+  "Чековые ленты",
+  "Вилки пластиковые",
+  "Ложки пластиковые",
+  "Лодочки",
+  "Контейнеры",
+  "Пакеты",
+  "Салфетки"
+ ],
+ "Кухня":[
+  "Перчатки",
+  "Плёнка пищевая",
+  "Фольга",
+  "Контейнеры",
+  "Салфетки"
+ ]
+};
+
+let current="";
+let quantities={};
+
+function openDept(name){
+ current=name;
+ quantities={};
+ document.getElementById("home").classList.add("hidden");
+ document.getElementById("catalog").classList.remove("hidden");
+ document.getElementById("deptTitle").textContent=name;
+ document.getElementById("comment").value="";
+ document.getElementById("result").classList.add("hidden");
+ renderItems();
+}
+function renderItems(){
+ const container=document.getElementById("items");
+ container.innerHTML="";
+ products[current].forEach((name,i)=>{
+  quantities[i]=quantities[i]||0;
+  const div=document.createElement("div");
+  div.className="item";
+  const label=document.createElement("div");
+  label.className="item-name";
+  label.textContent=name;
+  const controls=document.createElement("div");
+  controls.className="counter";
+  const minus=document.createElement("button");
+  minus.textContent="−";
+  minus.onclick=()=>change(i,-1);
+  const number=document.createElement("span");
+  number.className="qty";
+  number.id="qty"+i;
+  number.textContent=quantities[i];
+  const plus=document.createElement("button");
+  plus.textContent="+";
+  plus.onclick=()=>change(i,1);
+  controls.append(minus,number,plus);
+  div.append(label,controls);
+  container.append(div);
+ });
+}
+function change(i,delta){
+ quantities[i]=Math.max(0,(quantities[i]||0)+delta);
+ document.getElementById("qty"+i).textContent=quantities[i];
+}
+function goHome(){
+ document.getElementById("catalog").classList.add("hidden");
+ document.getElementById("home").classList.remove("hidden");
+}
+function makeRequest(){
+ const chosen=products[current]
+  .map((name,i)=>quantities[i]>0?`• ${name} — ${quantities[i]}`:null)
+  .filter(Boolean);
+ if(!chosen.length){
+  alert("Добавьте хотя бы одну позицию.");
+  return;
+ }
+ const comment=document.getElementById("comment").value.trim();
+ const message=`ЗАЯВКА TODAY\nОтдел: ${current}\n\n${chosen.join("\n")}${comment?"\n\nКомментарий: "+comment:""}`;
+ const result=document.getElementById("result");
+ result.textContent=message+"\n\nПредпросмотр готов. Отправка в Telegram будет подключена следующим этапом.";
+ result.classList.remove("hidden");
+}
+</script>
+</body>
+</html>
