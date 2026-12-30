@@ -257,6 +257,30 @@ body.panda{background:#fff;color:#120f13;font-family:ui-rounded,"Arial Rounded M
 @media(max-height:540px){#catalog.cash #tools{position:relative}#catalog.cash #checkout{scroll-margin-top:6px}}
 
 </style>
+<style>
+#myTelegram{margin:10px auto 2px;text-align:center;font-size:15px;line-height:1.4;color:#6e3c21;user-select:text}
+#myTelegram[hidden]{display:none}
+
+#pairHelp{color:#552811;background:#fff5e9;border-radius:16px;padding:4px 14px 8px;margin:9px auto 14px;line-height:1.45;font-size:15px;overflow-wrap:anywhere}
+#pairHelp summary{cursor:pointer;font-weight:700;padding:10px 0}
+#pairHelp p{margin:2px 0 10px}
+#pairButton{font:700 16px Arial;min-height:46px;width:100%;border-radius:22px;border:none;background:#b83504;color:white}
+#pairButton:disabled{opacity:.7}
+#pairResult{display:block;white-space:pre-wrap;user-select:text;-webkit-user-select:text;font-weight:600;margin:9px 0}
+#pairHelp small{display:block;color:#673719;margin-bottom:7px}
+#pairHelp[hidden]{display:none}
+
+</style>
+<script>
+(()=>{
+ const params=new URLSearchParams(location.hash.slice(1));
+ if(!params.has('tgWebAppData')&&!params.has('tgWebAppVersion')&&!window.TelegramWebviewProxy&&!window.Telegram?.WebApp)return;
+ if(window.Telegram?.WebApp)return;
+ const sdk=document.createElement('script');
+ sdk.async=true;sdk.id='tg-sdk';sdk.src='https://telegram.org/js/telegram-web-app.js';
+ document.head.append(sdk);
+})();
+</script>
 </head>
 <body class="landing">
 <header>
@@ -329,7 +353,17 @@ body.panda{background:#fff;color:#120f13;font-family:ui-rounded,"Arial Rounded M
 <img hidden id="preview" alt="Фото товара"><button type="button" class="quiet" id="clearPhoto" hidden>Убрать фото</button></div>
 <button type="button" id="removeProduct" hidden>Удалить товар</button>
 <div id="problem" role="alert"></div>
-<footer><button type="button" onclick="byId('newItem').close()">Отмена</button><button>Добавить</button></footer></form></dialog><div id="goods">
+<footer><button type="button" onclick="byId('newItem').close()">Отмена</button><button>Добавить</button></footer></form></dialog><p id="myTelegram" hidden></p>
+<details id="pairHelp" hidden>
+ <summary>Настройка бота для группы</summary>
+ <p>Для владельца нового бота. Используйте эту проверку, только если бот ещё не подключён к другому сервису и на сервере включён режим настройки.</p>
+ <p>В нужной группе отправьте от своего имени <b>/todayid@TodayCafeOrdersBot</b>. В течение 10 минут вернитесь сюда и нажмите кнопку.</p>
+ <button type="button" id="pairButton">Узнать ID группы</button>
+ <output id="pairResult" aria-live="polite"></output>
+ <small>Кнопка только ищет вашу команду. Она не отправляет заявку и не меняет получателя.</small>
+</details>
+
+<div id="goods">
   <p class="muted">Укажите необходимое количество</p>
   <div id="items"></div>
   </div>
@@ -341,17 +375,18 @@ body.panda{background:#fff;color:#120f13;font-family:ui-rounded,"Arial Rounded M
 <div id="orderPanel" hidden>
   <div id="slip">
     <div id="result" class="summary" tabindex="0" aria-label="Текст заявки"></div>
+    <div id="refLine"></div>
     
   </div>
   <div id="deliveryNotice" role="status" aria-live="polite" aria-atomic="true">
-    <span id="deliveryHint"></span>
+    <strong id="deliveryTitle"></strong><span id="deliveryHint"></span>
   </div>
-  <div id="orderActions" role="group" aria-label="Действия с заявкой">
+  <div id="orderActions" class="orderActions" role="group" aria-label="Действия с заявкой">
   <button id="copyList" type="button">
     <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M15 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v9a1 1 0 0 0 1 1h1"/></svg>
     <span>Скопировать заявку</span>
   </button>
-  <button id="sendOrder" aria-describedby="deliveryHint" class="send" type="button">
+  <button id="sendOrder" aria-describedby="deliveryNotice" class="send" type="button">
     <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M21.7 2.7c-.3-.3-.8-.4-1.2-.2l-18 7.2c-1 .4-1 1.7 0 2.1l6.5 2.4 8.4-7.1-6.5 8.4 5.7 5.2c.8.7 1.8.3 2-.7l3.5-16.2c.1-.4-.1-.8-.4-1.1Z"/></svg>
     <span>Отправить в чат</span>
   </button>
@@ -365,6 +400,20 @@ body.panda{background:#fff;color:#120f13;font-family:ui-rounded,"Arial Rounded M
 </main>
 
 <script>
+let tg;
+function attachTelegram(){
+ tg=window.Telegram?.WebApp;
+ if(!tg)return;
+ try{tg.ready();tg.expand()}catch{}
+}
+attachTelegram();
+window.addEventListener('DOMContentLoaded',()=>{
+ const sync=()=>{attachTelegram();if(current)refreshOrder()};
+ if(window.Telegram?.WebApp)sync();
+ else document.getElementById('tg-sdk')?.addEventListener('load',sync,{once:true});
+});
+
+
 const groups = {
  "Сладкое": [
   [
@@ -1298,9 +1347,11 @@ function saveBase(p,remove,restore=false){
  if(remove){delete drafts[current].counts[cat]?.[base];drafts[current].ordered.delete(base)}
  if(!restore)dlg.close();renderList()
 }
-// Independent local drafts. No recipient IDs or bot credentials are needed.
+// Drafts belong to this browser, independently for each department.
+const flight=new Set();
 const draftKey=dept=>'today-mini-app:chat:v1:'+dept;
 const stored=new Map();
+const identity=/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i;
 for(const [dept,d] of Object.entries(drafts)){
  try{
   const raw=localStorage.getItem(draftKey(dept));stored.set(dept,raw);
@@ -1316,6 +1367,10 @@ for(const [dept,d] of Object.entries(drafts)){
   }
   if(dept==='Касса'&&Array.isArray(data.ordered)){
    d.ordered=new Set([...askItems.keys()].filter(k=>data.ordered.includes(k)));
+  }
+  const tx=data.tx;
+  if(tx&&identity.test(tx.id)&&typeof tx.text==='string'&&typeof tx.state==='string'){
+   d.tx={...tx,state:tx.state==='sending'?'unknown':tx.state};
   }
  }catch{}
 }
@@ -1388,9 +1443,9 @@ alignCatalogDrafts();
 
 function persist(dept){
  const d=drafts[dept],key=draftKey(dept);
- const any=d.note||d.ordered.size||Object.values(d.custom).some(a=>a.length)||
+ const any=d.note||d.ordered.size||d.tx||Object.values(d.custom).some(a=>a.length)||
   Object.values(d.counts).some(row=>Object.values(row).some(Boolean));
- const raw=any?JSON.stringify({counts:d.counts,note:d.note,custom:d.custom,ordered:[...d.ordered]}):null;
+ const raw=any?JSON.stringify({counts:d.counts,note:d.note,custom:d.custom,ordered:[...d.ordered],tx:d.tx}):null;
  try{
   if(localStorage.getItem(key)!==stored.get(dept))return 'Черновик изменился в другой вкладке. Скопируйте свой список перед перезагрузкой.';
   if(stored.get(dept)!==raw){
@@ -1400,91 +1455,242 @@ function persist(dept){
   return '';
  }catch{return 'Не удалось сохранить черновик на устройстве. Скопируйте заявку перед закрытием.'}
 }
-// Standalone checkout. The platform chooser receives text only on a user click.
-let actionBusy=false,lastDept='';
-function supportsSharing(text){
+const orderNo=tx=>'№ '+tx.id.slice(0,8).toUpperCase();
+const canPost=()=>Boolean(tg?.initData&&globalThis.crypto?.randomUUID&&location.protocol==='https:');
+// Only check the public config here. Never send an order or initData on page load.
+let deliveryRoute='idle';
+function checkRoute(){
+ if(deliveryRoute!=='idle'||!canPost()||navigator.onLine===false)return;
+ deliveryRoute='checking';
+ endpoint().then(url=>{deliveryRoute=url?'bot':'manual'},()=>{deliveryRoute='manual'})
+  .then(()=>{if(current)refreshOrder()});
+}
+const sharing=new Set();
+const shareText=()=>byId('result').textContent+(byId('refLine').textContent?'\n\n'+byId('refLine').textContent:'');
+function hasShare(text){
  try{return typeof navigator.share==='function'&&(!navigator.canShare||navigator.canShare({text}))}
  catch{return false}
 }
-function feedback(value,ok=false){
- const box=byId('copyStatus');
- box.dataset.tone=ok?'ok':'notice';
- box.textContent=value;
+function manualHint(text){
+ if(hasShare(text))return 'Нажмите «Отправить в чат», выберите Telegram и нужную группу.';
+ if(tg?.initData)return 'Текст скопируется. Вставьте его в рабочий чат Telegram и подтвердите отправку.';
+ return 'Для отправки скопируем текст и предложим открыть Telegram. Вставьте его в рабочий чат.';
 }
-function updateActionState(){
- const long=byId('result').textContent.length>4000;
- byId('sendOrder').disabled=actionBusy||long;
- byId('copyList').disabled=byId('resetOrder').disabled=actionBusy;
-}
+const notes={
+  ready:['','Проверьте список. Бот отправит его в общий чат с вашим именем из Telegram.'],
+  other:['Заявка изменена','Сверьте с чатом прошлую заявку. Новая придёт отдельным сообщением.'],
+  sending:['Отправляем заявку…','Дождитесь подтверждения Telegram.'],
+  sent:['Заявка отправлена','Telegram подтвердил отправку в общий чат.'],
+  checking:['','Проверяем подключение к боту…'],
+  manual:['',''],
+  unknown:['Нет подтверждения отправки','Проверьте номер заявки в чате. Если её там нет, скопируйте текст и отправьте вручную.'],
+  offline:['Нет подключения','Скопируйте заявку или отправьте её, когда появится интернет.'],
+  config:['Автоотправка пока не настроена',''],
+  unavailable:['Сервис отправки недоступен','Скопируйте заявку в общий чат или попробуйте позже.'],
+  forbidden:['Нет доступа к отправке','Передайте свой Telegram ID администратору. Пока можно скопировать заявку.'],
+  rejected:['Telegram не принял заявку','Скопируйте её и отправьте в чат вручную.'],
+  invalid:['Не удалось отправить заявку','Проверьте список или скопируйте заявку.'],
+  auth:['Откройте приложение заново','Войдите через меню бота или скопируйте заявку в чат.'],
+  long:['Большая заявка','Скопируйте заявку и отправьте её в чат по частям.'],
+  conflict:['Проверьте номер в чате','Этот номер уже использован. Сверьте список перед ручной отправкой.']
+};
 function refreshOrder(){
- const text=orderText(),long=text.length>4000;
- byId('saveWarning').textContent=persist(current);
+ const dept=current,d=drafts[dept],text=orderText(),tx=d.tx;
+ if(text)checkRoute();
+ const displayId=tg?.initDataUnsafe?.user?.id;
+ byId('myTelegram').hidden=!managing||!Number.isSafeInteger(displayId);
+ byId('pairHelp').hidden=byId('myTelegram').hidden||!canPost();
+ byId('myTelegram').textContent=byId('myTelegram').hidden?'':'Ваш Telegram ID — '+displayId;
+ byId('saveWarning').textContent=persist(dept);
  byId('orderPanel').hidden=!text;
- if(current!==lastDept||byId('result').textContent!==text){
+ if(byId('result').textContent!==text){
   byId('result').textContent=text;
-  lastDept=current;feedback('');
+  byId('copyStatus').textContent='';
  }
- const hint=long?'Заявка длинная. Скопируйте её и отправьте в чат по частям.':
-  supportsSharing(text)?'Нажмите «Отправить в чат», выберите Telegram и нужную группу.':
-  'На этом устройстве откройте Telegram и вставьте скопированный текст в нужную группу.';
- if(byId('deliveryHint').textContent!==hint)byId('deliveryHint').textContent=hint;
- updateActionState();
+ const same=tx&&tx.text===text;
+ const ref=same?orderNo(tx):'';
+ if(byId('refLine').textContent!==ref)byId('copyStatus').textContent='';
+ byId('refLine').textContent=ref;
+ let state=same?tx.state:'ready';
+ if(flight.has(dept))state='sending';
+ else if(!['unknown','sent','conflict'].includes(state)){
+  if(text.length>(canPost()&&deliveryRoute==='bot'?3800:4000))state='long';
+  else if(navigator.onLine===false)state='offline';
+  else if(!canPost()||deliveryRoute==='manual')state='manual';
+  else if(deliveryRoute==='checking')state='checking';
+  else if(!same && tx && ['sent','unknown','conflict'].includes(tx.state))state='other';
+ }
+ if(!Object.hasOwn(notes,state))state='unknown';
+ const [title,hint]=notes[state];
+ const manual=state==='manual'||state==='config';
+ const primary=['ready','other','sending','checking','manual'].includes(state);
+ byId('deliveryTitle').textContent=title;
+ byId('deliveryHint').textContent=(manual?manualHint(shareText()):hint)+
+ (state==='forbidden'&&tx?.userId?' Ваш ID — '+tx.userId+'.':'')+
+ (state==='other'?' Предыдущая заявка '+orderNo(tx)+'.':'');
+ byId('deliveryNotice').dataset.tone=state==='sent'?'done':primary?'normal':'warn';
+ const send=byId('sendOrder');
+ send.hidden=['sent','unknown','conflict'].includes(state);
+ send.disabled=sharing.has(dept)||['sending','checking','offline','invalid','long','auth'].includes(state);
+ send.dataset.route=manual?'manual':'bot';
+ send.querySelector('span').textContent=state==='sending'?'Отправляем…':'Отправить в чат';
+ byId('resetOrder').disabled=flight.has(dept)||sharing.has(dept);
+ byId('resetOrder').textContent=state==='sent'?'Новая заявка':'Очистить заявку';
 }
+window.addEventListener('online',()=>{if(deliveryRoute==='manual')deliveryRoute='idle';if(current)refreshOrder()});
+window.addEventListener('offline',()=>{if(current)refreshOrder()});
 if('IntersectionObserver' in window){
- new IntersectionObserver(([entry])=>byId('jump').classList.toggle('inView',entry.isIntersecting)).observe(byId('checkout'));
+ new IntersectionObserver(([entry])=>{
+  byId('jump').classList.toggle('inView',entry.isIntersecting);
+ }).observe(byId('checkout'));
 }
-async function copyText(text,valid){
- try{await navigator.clipboard.writeText(text);return true}
+async function endpoint(){
+ // Only the GitHub Pages publisher chooses where signed Telegram data goes.
+ const c=new AbortController(),timer=setTimeout(()=>c.abort(),4000);
+ try{
+  const res=await fetch(new URL('today-api.json',location.href),{signal:c.signal,cache:'no-store',mode:'same-origin',credentials:'omit',redirect:'error'});
+  if(res.status===404)return null;
+  if(!res.ok)throw Error();
+  const cfg=await res.json();
+  if(typeof cfg?.origin!=='string'||cfg.origin.includes('--')||!/^https:\/\/[a-z0-9][a-z0-9-]{0,62}\.netlify\.app$/.test(cfg.origin))return null;
+  return cfg.origin+'/.netlify/functions/order';
+ }finally{clearTimeout(timer)}
+}
+async function transmit(tx){
+ let url;
+ try{url=await endpoint()}catch{return {state:'unavailable'}}
+ if(!url)return {state:'config'};
+ const c=new AbortController(),timer=setTimeout(()=>c.abort(),14000);
+ try{
+  const res=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},
+   credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',cache:'no-store',signal:c.signal,
+   body:JSON.stringify({id:tx.id,initData:tg.initData,text:tx.text})});
+  const r=await res.json();
+  if(res.ok&&r?.ok===true)return {state:'sent'};
+  if(r?.ok===false&&['auth','forbidden','config','invalid','unavailable','conflict','rejected'].includes(r.code)){
+   return {state:r.code,userId:r.code==='forbidden'&&Number.isSafeInteger(r.userId)?r.userId:undefined};
+  }
+ }catch{}finally{clearTimeout(timer)}
+ return {state:'unknown'};
+}
+byId('sendOrder').onclick=async()=>{
+ const dept=current,d=drafts[dept],text=orderText(),old=d.tx;
+ const button=byId('sendOrder');
+ if(!text||button.hidden||button.disabled||sharing.has(dept)||flight.has(dept)||text.length>(button.dataset.route==='manual'?4000:3800)||navigator.onLine===false)return refreshOrder();
+ if(button.dataset.route==='bot'&&persist(dept)&&!confirm('Не удалось сохранить черновик. После перезагрузки статус может потеряться. Отправить всё равно?'))return;
+ const same=old?.text===text;
+ if(old&&['sent','unknown','conflict'].includes(old.state)){
+  if(same)return;
+  if(!confirm('Список изменился. Проверьте в чате заявку '+orderNo(old)+'. Отправить новую заявку?'))return;
+ }
+ if(button.dataset.route==='manual')return shareOrder(dept);
+ if(!canPost()||deliveryRoute!=='bot')return refreshOrder();
+ const tx=d.tx={text,id:same?old.id:crypto.randomUUID(),state:'sending'};
+ flight.add(dept);
+ byId('copyStatus').textContent='';
+ refreshOrder();
+ try{Object.assign(tx,await transmit(tx))}catch{tx.state='unknown'}
+ finally{
+  flight.delete(dept);
+  if(dept===current)refreshOrder();else persist(dept);
+ }
+};
+function orderFeedback(value,ok=false){
+ const msg=byId('copyStatus');
+ msg.dataset.tone=ok?'ok':'notice';
+ msg.textContent=value;
+}
+async function copyOrder(){
+ const dept=current,list=byId('slip'),s=shareText();
+ if(!s)return false;
+ let copied=false;
+ try{await navigator.clipboard.writeText(s);copied=true}
  catch{
-  if(!valid())return false;
+  if(current!==dept||s!==shareText())return false;
   try{
    const range=document.createRange(),sel=window.getSelection();
-   range.selectNodeContents(byId('result'));sel.removeAllRanges();sel.addRange(range);
-   if(document.execCommand('copy')){sel.removeAllRanges();return true}
+   range.selectNodeContents(list);sel.removeAllRanges();sel.addRange(range);
+   copied=Boolean(document.execCommand('copy'));if(copied)sel.removeAllRanges();
   }catch{}
-  return false;
  }
+ if(current!==dept||s!==shareText())return false;
+ orderFeedback(copied?'Заявка скопирована':'Выделите текст заявки и нажмите «Копировать».',copied);
+ if(!copied)list.scrollIntoView({block:'center'});
+ return copied;
 }
-async function handleOrder(share){
- const text=byId('result').textContent,dept=current;
- if(actionBusy||!dept||!text||text!==orderText()||(share&&text.length>4000))return;
- const valid=()=>dept===current&&text===byId('result').textContent;
- actionBusy=true;updateActionState();feedback('');
+byId('copyList').onclick=copyOrder;
+async function shareOrder(dept){
+ const text=shareText();
+ if(!text||sharing.has(dept))return;
+ sharing.add(dept);
+ byId('sendOrder').disabled=true;
+ byId('resetOrder').disabled=true;
+ orderFeedback('');
  try{
-  if(share&&supportsSharing(text)){
-   // Keep the click's user activation. Closing the chooser is not a delivery receipt.
+  if(hasShare(text)){
+   // Use the click's user activation. No order contents in a URL.
    await navigator.share({text});
-   if(valid())feedback('Перед повторной отправкой проверьте чат.');
-   return;
-  }
-  const copied=await copyText(text,valid);
-  if(!valid())return;
-  if(!copied){
-   feedback('Выделите текст заявки и нажмите «Копировать».');
-   byId('result').scrollIntoView({block:'center'});return;
-  }
-  feedback(share?'Текст скопирован. Вставьте его в нужную группу и нажмите «Отправить».':'Заявка скопирована',true);
-  if(share){
-   const link=document.createElement('a');
-   link.href='https://web.telegram.org/';link.target='_blank';link.rel='noopener noreferrer';
-   link.textContent='Открыть Telegram Web';byId('copyStatus').append(link);
+   if(dept===current&&text===shareText())orderFeedback('Перед повторной отправкой проверьте чат.');
+  }else if(await copyOrder()){
+   if(dept!==current||text!==shareText())return;
+   orderFeedback('Заявка скопирована. Вставьте её в нужную группу Telegram и нажмите «Отправить».',true);
+   if(!tg?.initData){
+    const link=document.createElement('a');
+    link.textContent='Открыть Telegram Web';link.href='https://web.telegram.org/';
+    link.target='_blank';link.rel='noreferrer noopener';byId('copyStatus').append(link);
+   }else if(['group','supergroup'].includes(tg.initDataUnsafe?.chat_type)&&!byId('saveWarning').textContent){
+    try{tg.close()}catch{}
+   }
   }
  }catch(e){
-  if(valid()&&e?.name!=='AbortError')feedback('Не удалось открыть меню. Скопируйте заявку и вставьте её в чат.');
- }finally{actionBusy=false;updateActionState()}
+  if(dept===current&&text===shareText()&&e?.name!=='AbortError')orderFeedback('Не удалось открыть меню. Скопируйте заявку и вставьте её в Telegram.');
+ }finally{
+  sharing.delete(dept);
+  if(current===dept)refreshOrder();
+ }
 }
-byId('copyList').onclick=()=>handleOrder(false);
-byId('sendOrder').onclick=()=>handleOrder(true);
-
 byId('resetOrder').onclick=()=>{
- if(!confirm('Очистить список и комментарий этого отдела?'))return;
- const d=drafts[current];
+ if(flight.has(current))return;
+ const d=drafts[current],sent=d.tx?.state==='sent'&&d.tx.text===orderText();
+ if(!confirm(sent?'Начать новую заявку? Список и комментарий очистятся.':'Очистить список и комментарий этого отдела?'))return;
  for(const cat of categories()){
   for(const item of d.custom[cat])temporary.delete(localId(current,cat,item));
   d.custom[cat]=[];
  }
- d.counts={};d.ordered.clear();d.note='';
+ d.counts={};d.ordered.clear();d.note='';delete d.tx;
  byId('comment').value='';showGoods(activeCat);
+};
+
+// Optional, signed setup request. Only the server operator can enable it.
+byId('pairButton').onclick=async()=>{
+ const out=byId('pairResult'),button=byId('pairButton');
+ if(button.disabled||!canPost())return;
+ const hint={
+  config:'Проверьте файл today-api.json и режим настройки в Netlify. После подключения группы поиск отключается.',
+  auth:'Откройте приложение заново через меню своего бота.',
+  forbidden:'Поиск доступен только владельцу, указанному при настройке.',
+  webhook:'У бота уже есть обработчик сообщений. Узнайте ID группы у того, кто его подключил.',
+  not_found:'Команда не найдена. Проверьте имя бота и отправьте команду ещё раз от своего имени в нужной группе.',
+  ambiguous:'Найдено несколько групп. Подождите 10 минут и повторите команду только в одной группе.',
+  unavailable:'Не удалось узнать ID. Проверьте подключение. Если бот уже работает, уточните ID у его администратора.'
+ };
+ button.disabled=true;
+ out.textContent='Ищем вашу команду…';
+ const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),17000);
+ try{
+  const url=await endpoint();
+  if(!url){out.textContent=hint.config;return}
+  const res=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},credentials:'omit',
+   redirect:'error',referrerPolicy:'no-referrer',cache:'no-store',signal:ctrl.signal,
+   body:JSON.stringify({action:'findGroup',initData:tg.initData})});
+  const data=await res.json();
+  if(!res.ok||data?.ok!==true||!/^-[1-9]\d{0,15}$/.test(data.chatId)){
+   out.textContent=Object.hasOwn(hint,data?.code)?hint[data.code]:hint.unavailable;return;
+  }
+  out.textContent='Группа «'+String(data.title||'').replace(/[\p{Cc}\p{Cf}]/gu,' ').slice(0,128)+'»\nCHAT_ID = '+data.chatId+
+   (Number.isSafeInteger(data.threadId)&&data.threadId>0?'\nMESSAGE_THREAD_ID = '+data.threadId:'')+
+   '\nСверьте название и внесите ID в Netlify.';
+ }catch{out.textContent=hint.unavailable}finally{clearTimeout(timer);button.disabled=false}
 };
 
 </script></body></html>
