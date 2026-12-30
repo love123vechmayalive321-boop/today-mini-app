@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>TODAY — Заявки</title>
 <meta name="referrer" content="no-referrer">
-<script async src="https://telegram.org/js/telegram-web-app.js" id="tg-sdk"></script>
+
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#fff8f5;color:#211b19;font-family:Arial,sans-serif}
@@ -242,8 +242,18 @@ body.panda{background:#fff;color:#120f13;font-family:ui-rounded,"Arial Rounded M
 #catalog.cash #jump:not(.hidden){z-index:2;bottom:0;height:0;padding:0}
 #catalog.cash #jump button{position:absolute;bottom:calc(6px + env(safe-area-inset-bottom));left:0;box-shadow:0 0 0 6px white}
 #jump.inView{visibility:hidden;pointer-events:none}
-#myTelegram{margin:10px auto 2px;text-align:center;font-size:15px;line-height:1.4;color:#6e3c21;user-select:text}
-#myTelegram[hidden]{display:none}
+#catalog #jump.inView,#catalog #jump.inView button{display:none!important}
+#checkout #orderActions{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;margin:14px 0 0}
+#checkout #orderActions button{margin:0;min-height:52px;font-weight:700;line-height:1.25;cursor:pointer}
+#checkout #orderActions #copyList{background:#ffead7;color:#8a3107}
+#checkout #orderActions #sendOrder{background:linear-gradient(110deg,#ce4100,#b93400);color:#fff}
+#checkout #orderActions button:disabled{cursor:default;background:#eedfd5;color:#684632}
+#checkout #orderActions button:active:not(:disabled){filter:brightness(.92)}
+#checkout #copyStatus[data-tone=ok]{color:#176036}
+#checkout #copyStatus a{display:block;min-height:44px;padding:12px 0;color:#8a3107;font-weight:700}
+#checkout #copyStatus,#checkout #deliveryNotice{overflow-wrap:anywhere}
+@media(hover:hover){#checkout #orderActions button:hover:not(:disabled){filter:brightness(.95)}}
+
 @media(max-height:540px){#catalog.cash #tools{position:relative}#catalog.cash #checkout{scroll-margin-top:6px}}
 
 </style>
@@ -276,7 +286,7 @@ body.panda{background:#fff;color:#120f13;font-family:ui-rounded,"Arial Rounded M
  </div>
  <aside class="how">
  <h2><svg width="25" height="28" viewBox="0 0 26 30" stroke="#111" fill="white" stroke-width="2.6" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="20" height="23" rx="3"/><rect x="8" y="2" width="10" height="6" rx="2"/><path d="M8 17l4 4 6-8" fill="none" stroke="#297556"/></svg>Как это работает?</h2>
- <ol><li>Выбери отдел.</li><li>Добавь товары и укажи количество.</li><li>Проверь список внизу страницы.</li><li>Вставь заявку в чат и отправь её.</li></ol>
+ <ol><li>Выбери отдел.</li><li>Добавь товары и укажи количество.</li><li>Проверь список внизу страницы.</li><li>Скопируй заявку или отправь её в чат.</li></ol>
  </aside>
  <div class="wave" aria-hidden="true"></div>
  </section><section id="catalog" class="hidden">
@@ -336,14 +346,16 @@ body.panda{background:#fff;color:#120f13;font-family:ui-rounded,"Arial Rounded M
   <div id="deliveryNotice" role="status" aria-live="polite" aria-atomic="true">
     <span id="deliveryHint"></span>
   </div>
-  <button id="sendOrder" class="send" type="button">
-    <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M21.7 2.7c-.3-.3-.8-.4-1.2-.2l-18 7.2c-1 .4-1 1.7 0 2.1l6.5 2.4 8.4-7.1-6.5 8.4 5.7 5.2c.8.7 1.8.3 2-.7l3.5-16.2c.1-.4-.1-.8-.4-1.1Z"/></svg>
-    <span>Отправить заявку</span>
-  </button>
+  <div id="orderActions" role="group" aria-label="Действия с заявкой">
   <button id="copyList" type="button">
     <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M15 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v9a1 1 0 0 0 1 1h1"/></svg>
     <span>Скопировать заявку</span>
   </button>
+  <button id="sendOrder" aria-describedby="deliveryHint" class="send" type="button">
+    <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M21.7 2.7c-.3-.3-.8-.4-1.2-.2l-18 7.2c-1 .4-1 1.7 0 2.1l6.5 2.4 8.4-7.1-6.5 8.4 5.7 5.2c.8.7 1.8.3 2-.7l3.5-16.2c.1-.4-.1-.8-.4-1.1Z"/></svg>
+    <span>Отправить в чат</span>
+  </button>
+  </div>
   <div role="status" id="copyStatus"></div>
   <button id="resetOrder" type="button">Очистить заявку</button>
 </div>
@@ -353,20 +365,6 @@ body.panda{background:#fff;color:#120f13;font-family:ui-rounded,"Arial Rounded M
 </main>
 
 <script>
-let tg;
-function attachTelegram(){
- tg=window.Telegram?.WebApp;
- if(!tg)return;
- try{tg.ready();tg.expand()}catch{}
-}
-attachTelegram();
-window.addEventListener('DOMContentLoaded',()=>{
- const sync=()=>{attachTelegram();if(current)refreshOrder()};
- if(window.Telegram?.WebApp)sync();
- else document.getElementById('tg-sdk').addEventListener('load',sync,{once:true});
-});
-
-
 const groups = {
  "Сладкое": [
   [
@@ -1402,65 +1400,81 @@ function persist(dept){
   return '';
  }catch{return 'Не удалось сохранить черновик на устройстве. Скопируйте заявку перед закрытием.'}
 }
-function returnMode(){
- const info=tg?.initDataUnsafe;
- if(typeof tg?.close!=='function')return '';
- if(['supergroup','group'].includes(info?.chat_type))return 'group';
- if(!info?.chat_type&&info?.start_param==='order'&&tg?.initData)return 'origin';
- return '';
+// Standalone checkout. The platform chooser receives text only on a user click.
+let actionBusy=false,lastDept='';
+function supportsSharing(text){
+ try{return typeof navigator.share==='function'&&(!navigator.canShare||navigator.canShare({text}))}
+ catch{return false}
 }
-
+function feedback(value,ok=false){
+ const box=byId('copyStatus');
+ box.dataset.tone=ok?'ok':'notice';
+ box.textContent=value;
+}
+function updateActionState(){
+ const long=byId('result').textContent.length>4000;
+ byId('sendOrder').disabled=actionBusy||long;
+ byId('copyList').disabled=byId('resetOrder').disabled=actionBusy;
+}
 function refreshOrder(){
  const text=orderText(),long=text.length>4000;
  byId('saveWarning').textContent=persist(current);
  byId('orderPanel').hidden=!text;
- if(byId('result').textContent!==text){
+ if(current!==lastDept||byId('result').textContent!==text){
   byId('result').textContent=text;
-  byId('copyStatus').textContent='';
+  lastDept=current;feedback('');
  }
- const send=byId('sendOrder');
-const mode=returnMode();
- send.hidden=long||!mode;
- send.querySelector('span').textContent=mode==='group'?'Отправить заявку':'Скопировать и вернуться';
- byId('deliveryHint').textContent=long?'Скопируйте длинную заявку и отправьте её в чат по частям.':
- mode==='group'?'Заявка скопируется, и вы вернётесь в эту группу. Вставьте текст и нажмите «Отправить».':
- mode==='origin'?'Откроется исходный чат. Проверьте название группы, вставьте текст и нажмите «Отправить».':
- 'Скопируйте заявку, вернитесь в рабочую группу и вставьте текст в поле сообщения.';
-
- byId('copyList').classList.toggle('primary',send.hidden);
+ const hint=long?'Заявка длинная. Скопируйте её и отправьте в чат по частям.':
+  supportsSharing(text)?'Нажмите «Отправить в чат», выберите Telegram и нужную группу.':
+  'На этом устройстве откройте Telegram и вставьте скопированный текст в нужную группу.';
+ if(byId('deliveryHint').textContent!==hint)byId('deliveryHint').textContent=hint;
+ updateActionState();
 }
 if('IntersectionObserver' in window){
  new IntersectionObserver(([entry])=>byId('jump').classList.toggle('inView',entry.isIntersecting)).observe(byId('checkout'));
 }
-async function copyOrder(){
- const list=byId('result'),msg=byId('copyStatus'),s=list.textContent;
- if(!s)return;
- let copied=false;
- try{await navigator.clipboard.writeText(s);copied=true}
+async function copyText(text,valid){
+ try{await navigator.clipboard.writeText(text);return true}
  catch{
+  if(!valid())return false;
   try{
    const range=document.createRange(),sel=window.getSelection();
-   range.selectNodeContents(list);sel.removeAllRanges();sel.addRange(range);
-   copied=Boolean(document.execCommand('copy'));if(copied)sel.removeAllRanges();
+   range.selectNodeContents(byId('result'));sel.removeAllRanges();sel.addRange(range);
+   if(document.execCommand('copy')){sel.removeAllRanges();return true}
   }catch{}
+  return false;
  }
- if(s!==list.textContent)return;
- msg.textContent=copied?'Скопировано ✓ Вставьте текст в рабочий чат.':'Выделите текст заявки и нажмите «Копировать».';
- if(!copied)list.scrollIntoView({block:'center'});
- return copied;
 }
-byId('copyList').onclick=()=>copyOrder();
-byId('sendOrder').onclick=async()=>{
- const text=byId('result').textContent,msg=byId('copyStatus');
- if(!text||text.length>4000)return;
- msg.textContent='';
-if(!returnMode()||!await copyOrder())return;
- if(byId('saveWarning').textContent||!returnMode()){
-  msg.textContent='Текст скопирован. Вернитесь в чат и вставьте заявку.';
-  return;
- }
- try{tg.close()}catch{msg.textContent='Текст скопирован. Закройте приложение и вставьте заявку в чат.'}
-};
+async function handleOrder(share){
+ const text=byId('result').textContent,dept=current;
+ if(actionBusy||!dept||!text||text!==orderText()||(share&&text.length>4000))return;
+ const valid=()=>dept===current&&text===byId('result').textContent;
+ actionBusy=true;updateActionState();feedback('');
+ try{
+  if(share&&supportsSharing(text)){
+   // Keep the click's user activation. Closing the chooser is not a delivery receipt.
+   await navigator.share({text});
+   if(valid())feedback('Перед повторной отправкой проверьте чат.');
+   return;
+  }
+  const copied=await copyText(text,valid);
+  if(!valid())return;
+  if(!copied){
+   feedback('Выделите текст заявки и нажмите «Копировать».');
+   byId('result').scrollIntoView({block:'center'});return;
+  }
+  feedback(share?'Текст скопирован. Вставьте его в нужную группу и нажмите «Отправить».':'Заявка скопирована',true);
+  if(share){
+   const link=document.createElement('a');
+   link.href='https://web.telegram.org/';link.target='_blank';link.rel='noopener noreferrer';
+   link.textContent='Открыть Telegram Web';byId('copyStatus').append(link);
+  }
+ }catch(e){
+  if(valid()&&e?.name!=='AbortError')feedback('Не удалось открыть меню. Скопируйте заявку и вставьте её в чат.');
+ }finally{actionBusy=false;updateActionState()}
+}
+byId('copyList').onclick=()=>handleOrder(false);
+byId('sendOrder').onclick=()=>handleOrder(true);
 
 byId('resetOrder').onclick=()=>{
  if(!confirm('Очистить список и комментарий этого отдела?'))return;
